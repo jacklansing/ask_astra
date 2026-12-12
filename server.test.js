@@ -5,6 +5,17 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { formatDuration, getTimeoutMs } from "./timeout.js";
+
+test("defaults to 20 minutes and rejects invalid or overflowing timeouts", () => {
+  for (const value of [undefined, "", "0", "-1", "2.5", "abc", "2147483648"]) {
+    assert.equal(getTimeoutMs(value), 1_200_000);
+  }
+  assert.equal(formatDuration(getTimeoutMs()), "20 minutes");
+  assert.equal(getTimeoutMs("900000"), 900_000);
+  assert.equal(formatDuration(60_000), "1 minute");
+  assert.equal(formatDuration(45_000), "45 seconds");
+});
 
 test("ask_astra over stdio with a local Codex stand-in", async t => {
   const dir = await mkdtemp(join(tmpdir(), "astra-test-"));
@@ -20,6 +31,7 @@ echo "private diagnostic: $prompt" >&2
 case "$prompt" in
   fail) exit 1 ;;
   empty) exit 0 ;;
+  slow) sleep 0.6 ;;
 esac
 printf '%s\\n' "$@" "$prompt"
 `, { mode: 0o700 });
@@ -48,6 +60,21 @@ printf '%s\\n' "$@" "$prompt"
   await t.test("applies effort per call", async () => {
     const result = await ask({ prompt: "question", effort: "high" });
     assert.match(result.content[0].text, /model_reasoning_effort="high"/);
+  });
+
+  await t.test("stops a slow call at the configured timeout and stays usable", async t => {
+    const short = new Client({ name: "timeout-test", version: "1.0.0" });
+    t.after(() => short.close());
+    await short.connect(new StdioClientTransport({
+      command: process.execPath, args: ["server.js"],
+      env: { CODEX_BIN: bin, ASTRA_TIMEOUT_MS: "200" },
+    }));
+    const call = prompt => short.callTool({ name: "ask_astra", arguments: { prompt } });
+    const result = await call("slow");
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /timed out after 200 ms/);
+    assert.ok(!(await call("quick")).isError);
+    assert.ok(!(await ask({ prompt: "slow" })).isError);
   });
 
   await t.test("rejects invalid input", async () => {

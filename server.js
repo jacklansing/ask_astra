@@ -6,7 +6,9 @@ import { promisify } from "node:util";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { formatDuration, getTimeoutMs } from "./timeout.js";
 
+const timeoutMs = getTimeoutMs(process.env.ASTRA_TIMEOUT_MS);
 const run = promisify(execFile);
 const server = new McpServer({ name: "ask_astra", version: "1.0.0" });
 
@@ -24,7 +26,7 @@ async function askAstra(prompt, effort, signal) {
     const { HOME, PATH, TMPDIR, CODEX_HOME } = process.env;
     const call = run(process.env.CODEX_BIN || "codex", args, {
       cwd, env: { HOME, PATH, TMPDIR, CODEX_HOME }, signal,
-      timeout: 300_000, maxBuffer: 8 * 1024 * 1024,
+      timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024,
     });
     // A failed or cancelled CLI can close its pipe before a long prompt finishes.
     call.child.stdin?.on("error", () => {});
@@ -41,7 +43,7 @@ function failureMessage(error) {
   if (error.code === "ENOENT") return "Codex CLI not found. Check CODEX_BIN.";
   if (error.name === "AbortError") return "Astra request cancelled.";
   if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return "Response too large. Ask for a shorter answer.";
-  if (error.killed) return "Astra timed out after five minutes. Try a smaller question.";
+  if (error.killed) return `Astra timed out after ${formatDuration(timeoutMs)}. Try a smaller question or increase ASTRA_TIMEOUT_MS.`;
   return "Astra request failed. Check codex login status, model access, usage limits and network connectivity.";
 }
 

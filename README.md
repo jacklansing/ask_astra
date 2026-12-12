@@ -17,7 +17,15 @@ The server is named `ask_astra`. Its only tool, `ask_astra`, accepts the followi
 
 Each call starts a fresh [Codex CLI run](https://learn.chatgpt.com/docs/non-interactive-mode) with `gpt-6.3-astra`, using the saved Codex login. It sends the prompt to OpenAI and counts toward that account's usage. Keep secrets out of prompts. Claude must include any relevant snippets or earlier conversation in the request. The server does not attach project files or chat history.
 
-Codex runs in a new temporary directory with a read-only sandbox. The server disables shell tools, apps, plugins, hooks, multi-agent support and web search. It passes the prompt on stdin, returns the final text and discards the temporary directory. Calls time out after five minutes. The client may impose a shorter timeout.
+Codex runs in a new temporary directory with a read-only sandbox. The server disables shell tools, apps, plugins, hooks, multi-agent support and web search. It passes the prompt on stdin, returns the final text and discards the temporary directory.
+
+## Request timeout
+
+Each call gets **20 minutes** by default. To change the limit, set `ASTRA_TIMEOUT_MS` in the MCP server’s `env` alongside `CODEX_BIN`. For example, `"ASTRA_TIMEOUT_MS": "3600000"` allows one hour. Use a whole number of milliseconds from 1 to 2,147,483,647. Missing or invalid values use the default.
+
+For long calls, check your client's own timeout. [Claude Code](https://code.claude.com/docs/en/env-vars) has a 30-minute idle limit for local stdio servers by default. For a one-hour Astra limit, put `"timeout": 3660000` alongside `command` in the Claude Code server entry. This gives the server an extra minute to return its result or timeout message.
+
+Start a new Claude Code session or fully quit and reopen Claude Desktop after changing these settings.
 
 ## Install or move the server
 
